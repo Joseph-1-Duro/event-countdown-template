@@ -1,0 +1,140 @@
+# Live Countdown — Research / Build Notes
+
+Last updated: 2026-12-03
+
+## What this is
+A single-event live countdown. It shows the days, hours, minutes, and seconds
+left until an event, using a fixed fake event for now. Sharing is live; later the
+event will come from a calendar, with next-event and empty states added.
+
+## Stack
+- Vite 8 + React 19 + TypeScript (pnpm)
+- `@number-flow/react` 0.6.2 for animated digits (installed with
+  `pnpm add @number-flow/react`)
+- `lucide-react` for icons (installed with `pnpm add lucide-react`)
+
+## Architecture
+Feature logic is kept separate from UI:
+
+```
+src/
+  components/Countdown/       presentational countdown UI
+    Countdown.tsx
+    Countdown.css
+  components/ShareButton/     presentational share button
+    ShareButton.tsx
+    ShareButton.css
+  features/countdown/         countdown logic (no JSX)
+    countdown.ts              pure getCountdown() calculation
+    useCountdown.ts           ticking React hook
+    index.ts                  public exports
+  features/events/            event model + data (no JSX)
+    types.ts                  CountdownEvent type
+    fakeEvents.ts             FAKE_EVENT constant
+    index.ts                  public exports
+  features/share/             sharing logic (no JSX)
+    shareMessage.ts           pure message builder
+    shareCountdown.ts         Web Share API + clipboard fallback
+    index.ts                  public exports
+  App.tsx                     composition root
+```
+
+Rule of thumb: `features/` never imports from `components/`; UI reads features
+through their `index.ts` exports.
+
+## Countdown logic
+- Target lives in `FAKE_EVENT` (`src/features/events/fakeEvents.ts`):
+  - occasion: "The Big Day"
+  - location: "Lagos Island"
+  - startsAt: `"2026-12-27T18:00:00"` (local time, no timezone suffix, so it
+    resolves to 6pm in the viewer's timezone)
+- `getCountdown(target, now)` returns `{ days, hours, minutes, seconds,
+  totalMilliseconds, isComplete }`.
+- Seconds are rounded up (`Math.ceil`) so the display only hits zero when the
+  event actually starts. Remaining time is clamped at zero after the event.
+- `useCountdown(target)` recomputes on every second boundary:
+  `setTimeout(tick, 1000 - (Date.now() % 1000))`, and cleans up its timeout.
+  This avoids interval drift.
+
+## UI
+- Four cards: days / hours / minutes / seconds.
+- Trailing zeros come from NumberFlow's
+  `format={{ minimumIntegerDigits: 2 }}` — e.g. `03`, `07`.
+- Numbers are intentionally very bold: `font-weight: 900`,
+  `font-size: clamp(48px, 11vw, 112px)`, `font-variant-numeric: tabular-nums`,
+  tight line-height and letter-spacing.
+- All four `<NumberFlow>` values are wrapped in `<NumberFlowGroup>` so the
+  digits animate together.
+- Labels use the mono font, uppercase, wide letter spacing.
+- Layout is a 4-column grid, dropping to 2x2 under 640px.
+- The event date/time is formatted with `Intl.DateTimeFormat`; there is an
+  accessible label plus visually hidden summary for screen readers.
+- The date/time and location rows use lucide-react `CalendarDays` and `MapPin`
+  icons (16px, accent-colored, `aria-hidden`), with the old slash separator
+  removed.
+
+Example of the animated digit usage:
+
+```tsx
+<NumberFlow
+  value={countdown[unit.key]}
+  format={{ minimumIntegerDigits: 2 }}
+/>
+```
+
+## Sharing
+- A "Share countdown" button sits below the four cards.
+- `buildShareMessage({ event, countdown, url })` is a pure builder that produces
+  a message containing:
+  - the event name
+  - the formatted local date and time
+  - the place (currently Lagos Island)
+  - the remaining days/hours/minutes/seconds
+  - the current page URL
+- Example:
+  `I'm counting down to The Big Day on Sunday, December 27, 2026 at 6:00 PM in
+  Lagos Island. 24 days, 3 hours, 12 minutes, and 45 seconds to go!`
+  followed by `Check the countdown: <url>`.
+- `shareCountdown()` uses `navigator.share` when available. Cancelling the
+  native sheet returns `cancelled` and does not copy anything. If the API is
+  missing or fails, the full message is copied with
+  `navigator.clipboard.writeText` (with a textarea/`execCommand` fallback).
+- Outcomes: `shared`, `copied`, `cancelled`, `failed`. The button shows
+  "Shared!" / "Link copied!" / "Couldn't share" for 3 seconds, swaps to a check
+  icon on success, and announces the status through a visually hidden live
+  region.
+- The URL is `window.location.href` for now (no router). It will need the real
+  deployed URL once hosting is set up.
+
+## Build log
+
+### Pass 1 — countdown
+- Replaced the Vite demo with the real countdown screen.
+- Added the `features/` folders and fake event data described above.
+- Added and installed `@number-flow/react`.
+- Added countdown styling (bold digits, cards, responsive grid, dark mode via
+  existing tokens).
+- Cleaned the app shell (`App.tsx`, `App.css`, `index.css`) down to the
+  countdown layout; the old demo assets are still on disk but unused.
+- `index.html` title is "Live Countdown".
+
+### Pass 2 — sharing
+- Added `features/share/` and `components/ShareButton/`.
+- Added the share button under the countdown.
+- Share message includes event, date/time, Lagos Island, remaining time, and
+  the countdown URL.
+- Added Web Share API support with clipboard fallback and success/error states.
+- Updated the fake event location to "Lagos Island".
+- Added `--accent-ink` tokens for readable button text in light and dark mode.
+
+### Pass 3 — icons
+- Installed `lucide-react`.
+- Added `CalendarDays` and `MapPin` icons beside the event date/time and
+  location, replacing the slash separator.
+
+## Still to do
+- Replace `FAKE_EVENT` with a calendar/event source.
+- Add Open Graph/meta tags so shared links have a nice preview, and confirm the
+  production URL.
+- Automatically move to the next event after the current one ends.
+- Empty state when there is no event.

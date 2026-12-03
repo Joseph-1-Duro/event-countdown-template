@@ -1,0 +1,23 @@
+# Live Countdown — Notes
+
+## Event details
+- Date
+- Time
+- Occasion
+- Location
+
+## Countdown
+- Display the days, hours, minutes, and seconds left until the event.
+- Start with a constant event date: December 27, 2026 at 6:00 PM local time.
+- Later: drive the date from a calendar instead of a constant.
+
+## Sharing
+- Share button builds a custom message with the event, date/time, place, and
+  remaining countdown, then sends it via the Web Share API or copies it
+  (including the link) to the clipboard.
+
+## After the event
+- Get the next event afterwards.
+
+## Empty state
+- Handle the case where there is no event to count down to.
